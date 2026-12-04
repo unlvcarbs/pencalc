@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insulin Pen Dispense Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, quick, exact; a tool used mid-clinic.
+   IDEA: a pharmacy dispensing label stuck beside an Rx pad.
+   PICTURE: the live label: big mL, cartons of pens filled in as needed.
+   COLOUR and TYPE: paper white, ink, one Rx crimson; Public Sans + Barlow Condensed numerals.
+   LAYOUT: inputs left, label right; formula, reference, then two side converters. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f5f2,#111316);--paper:light-dark(#ffffff,#1a1d21);--ink:light-dark(#17191d,#ecebe7);
+--mute:light-dark(#5b5f66,#a2a6ad);--line:light-dark(#d9d6cf,#343840);--tint:light-dark(#efece6,#22262b);
+--rx:light-dark(#b3202a,#ff7a7f);--rxbg:light-dark(#fbeaea,#3a1d20);--warn:light-dark(#8a5a00,#f3c56b);--warnbg:light-dark(#fff4dc,#3a2f17);
+--pen:light-dark(#b3202a,#ff7a7f);--penoff:light-dark(#e4e0d8,#2e3238)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4vw,44px);font-weight:700}
+h2{font-size:clamp(24px,2.6vw,32px);font-weight:700;margin-bottom:14px}
+h3{font-size:20px;font-weight:700;margin-bottom:6px}
+.sub{color:var(--mute);margin:8px 0 0;max-width:70ch}
+.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+.top{padding-bottom:12px}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(16px,3vw,36px);align-items:start}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,26px)}
+label.f{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:14px 0 4px}
+label.f:first-child{margin-top:0}
+select,input[type=number]{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:9px;min-height:44px;padding:8px 10px}
+select:focus-visible,input:focus-visible,button:focus-visible,.seg input:focus-visible+span{outline:3px solid var(--rx);outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.pack{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;background:var(--tint);border-radius:10px;padding:10px;margin-top:8px}
+.pack label{font-size:13px;color:var(--mute);font-weight:600}
+.pack input{min-height:40px;padding:6px 8px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.seg{display:flex;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;inset:0}
+.seg span{display:block;padding:10px 22px;min-height:44px;font-weight:700;cursor:pointer;background:var(--paper)}
+.seg input:checked+span{background:var(--ink);color:var(--paper)}
+.chk{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:15px;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--rx)}
+/* the label */
+.label{background:var(--paper);border:2px solid var(--ink);border-radius:14px;overflow:hidden;position:sticky;top:12px}
+.lhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;background:var(--ink);color:var(--paper);padding:10px 18px;font-weight:700}
+.lhead .rx{font-family:"Barlow Condensed",sans-serif;font-size:26px;line-height:1}
+.lbody{padding:16px 18px 18px}
+.pname{font-weight:700;font-size:17px}
+.hero{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:16px 24px;align-items:center;margin:8px 0 4px}
+.big{display:grid;gap:10px}
+.big .ml{font-size:clamp(64px,9vw,104px);line-height:.9;font-weight:700;color:var(--rx)}
+.big .ml small{font-size:.38em;color:var(--ink);margin-left:4px}
+.facts{display:grid;grid-template-columns:repeat(2,max-content);gap:8px 22px}
+.facts div{line-height:1.1}
+.facts b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:30px}
+.facts span{font-size:13px;color:var(--mute)}
+.pics{display:grid;justify-items:center;gap:8px;padding:12px;border-radius:12px;background:var(--tint);align-self:stretch;align-content:center}
+.cartons{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.carton{display:flex;gap:4px;align-items:flex-end;padding:8px 8px 6px;border:1.5px solid var(--line);border-radius:6px;background:var(--paper)}
+.pics .legend{text-align:center}
+@media(max-width:460px){.hero{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(4,max-content);gap:8px 16px}}
+.pen{width:11px;height:68px;border-radius:5px 5px 3px 3px;background:var(--pen);position:relative}
+.pen::before{content:"";position:absolute;left:0;right:0;top:0;height:16px;border-radius:5px 5px 0 0;background:color-mix(in srgb,var(--ink) 70%,transparent)}
+.pen.off{background:var(--penoff)}.pen.off::before{background:color-mix(in srgb,var(--ink) 18%,transparent)}
+.more{align-self:center;font-weight:700;color:var(--mute)}
+.legend{font-size:13px;color:var(--mute)}
+ol.steps{margin:12px 0 0;padding:12px 14px 12px 34px;background:var(--tint);border-radius:10px;font-size:15px}
+ol.steps li{margin:3px 0}
+ol.steps b{white-space:nowrap}
+.warn{margin:10px 0 0;padding:9px 12px;border-radius:9px;background:var(--warnbg);color:var(--warn);font-size:14px;font-weight:600}
+.sigl{margin-top:16px;font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--mute)}
+.copyrow{display:flex;gap:10px;align-items:flex-start;margin-top:6px}
+.copyrow p{flex:1;margin:0;font-size:14px;padding:10px 12px;border:1px dashed var(--line);border-radius:9px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:9px;border:0;background:var(--ink);color:var(--paper);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+/* formula */
+.formula{background:var(--ink);color:var(--paper)}
+.band:has(>.wrap>details:not([open])),.band:has(>.wrap.two>details:not([open])+details:not([open])){padding-block:18px}
+.eq{font-family:"Barlow Condensed",sans-serif;font-size:clamp(28px,4.4vw,52px);line-height:1.1;font-weight:700;margin:6px 0 14px}
+.eq em{font-style:normal;color:light-dark(#ff9a9e,#b3202a)}
+.formula .sub{color:color-mix(in srgb,var(--paper) 72%,transparent)}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:18px}
+.tips div{border:1px solid color-mix(in srgb,var(--paper) 25%,transparent);border-radius:10px;padding:12px 14px}
+.tips b{font-family:"Barlow Condensed",sans-serif;font-size:26px;display:block;line-height:1.1}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.hi{font-weight:700;color:var(--rx)}
+summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:44px;border-radius:8px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";flex:none;width:10px;height:10px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(-45deg);margin-left:3px}
+details[open]>summary::before{transform:rotate(45deg)}
+summary h2{margin:0}
+details[open]>summary{margin-bottom:14px}
+summary:focus-visible{outline:3px solid var(--rx);outline-offset:3px}
+summary:hover h2{text-decoration:underline;text-underline-offset:4px}
+.two{align-items:start;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(16px,3vw,32px)}
+.out2{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0}
+.out2 div{background:var(--tint);border-radius:10px;padding:10px 12px}
+.out2 b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:38px;line-height:1;color:var(--rx)}
+.out2 span{font-size:13px;color:var(--mute)}
+.small{font-size:14px;color:var(--mute)}
+.small li{margin:4px 0}
+pre,.scroll{overflow-x:auto}
+a{color:var(--rx)}
+.foot{font-size:13px;color:var(--mute)}
+.packd{margin-top:12px}
+.packd>summary{font-size:14px;font-weight:600;color:var(--mute);min-height:40px;flex-wrap:wrap;gap:4px 12px}
+.packd>summary b{color:var(--ink)}
+details[open].packd>summary{margin-bottom:6px}
+.notes{margin-top:10px}
+.notes>summary{font-weight:700;font-size:15px;min-height:40px}
+details[open].notes>summary{margin-bottom:0}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.out2{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bar{display:none}
+#lbl{scroll-margin-top:12px}
+summary h3{margin:0}
+details.card:not([open]){padding-block:10px}
+@media(max-width:820px){
+ .grid{grid-template-columns:minmax(0,1fr)}.label{position:static}
+ .top{padding-block:18px 10px}.top .sub{display:none}h1{font-size:28px}
+ .bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:6;align-items:center;gap:12px;width:100%;border-radius:0;padding:10px max(5vw,16px);text-align:left;box-shadow:0 -4px 16px rgb(0 0 0/.18)}
+ .bar.hide{display:none}
+ .bar .bml{font-family:"Barlow Condensed",sans-serif;font-size:30px;line-height:1}
+ .bar .bsub{flex:1;font-weight:600;font-size:14px;opacity:.85}
+ .bar .bgo{font-size:14px;white-space:nowrap}
+ body{padding-bottom:70px}
+ #calc{padding-top:14px}
+}
+@media(max-width:600px){table{font-size:13px}.facts{gap:14px}.facts b{font-size:26px}.seg{width:100%}.seg label{flex:1}.seg span{padding:10px 8px;text-align:center}
+ .out2 b{font-size:30px}.out2 span{font-size:12px}.out2 div{padding:8px 10px}
+ .card{padding:14px}.lbody{padding:14px}.copyrow{flex-direction:column}.copyrow button{width:100%}}
+@media(prefers-reduced-motion:no-preference){.pen{transition:background .25s}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Insulin pen dispense calculator</h1>
+  <p class="sub">Max dose → units → mL → pens → boxes. U.S. pen packs are preloaded, and every pack value can be edited. No priming units are added; rounding up to a whole box covers priming.</p>
+</div></header>
+<button type="button" class="bar hide" id="bar" aria-label="Show full dispense result"><span class="bml" id="barML"></span><span class="bsub" id="barSub"></span><span class="bgo">Details ↓</span></button>
+
+<main>
+<section class="band" id="calc" style="padding-top:12px"><div class="wrap grid">
+  <form class="card" id="f" autocomplete="off">
+    <label class="f" for="prod">Product</label>
+    <select id="prod"></select>
+    <details class="packd" open><summary><span>Pack details</span><b id="packSum"></b></summary>
+    <div class="pack" aria-label="Pack details">
+      <div><label for="conc">Units/mL</label><input type="number" id="conc" min="1" step="1"></div>
+      <div><label for="ml">mL/pen</label><input type="number" id="ml" min="0.5" step="0.5"></div>
+      <div><label for="box">Pens/box</label><input type="number" id="box" min="1" step="1"></div>
+      <div><label for="inuse">In-use days</label><input type="number" id="inuse" min="1" step="1"></div>
+      <div><label for="maxinj">Max/injection</label><input type="number" id="maxinj" min="1" step="1"></div>
+    </div>
+    <p class="hint">Pack sizes vary (e.g., Toujeo SoloStar also comes in 5-packs). Edit the fields if your pharmacy's box is different.</p>
+    </details>
+
+    <div class="row2" style="margin-top:4px">
+      <div><label class="f" for="perinj" id="perinjL">Units/injection</label><input type="number" id="perinj" min="0" step="1"></div>
+      <div id="ndayW"><label class="f" for="nday">Injections/day</label><input type="number" id="nday" min="1" step="1"></div>
+    </div>
+    <label class="f" for="maxd" id="maxdL">Max daily dose (units, optional)</label>
+    <input type="number" id="maxd" min="0" step="1" placeholder="e.g., 30">
+    <p class="hint" id="maxdH">When filled in, this replaces units × injections.</p>
+
+    <label class="f">Supply</label>
+    <div class="seg" role="radiogroup" aria-label="Days supply">
+      <label><input type="radio" name="days" value="30"><span>30 days</span></label>
+      <label><input type="radio" name="days" value="90" checked><span>90 days</span></label>
+    </div>
+  </form>
+
+  <div class="label" id="lbl" aria-live="polite">
+    <div class="lhead"><span class="rx">Rx</span><span>Dispense</span></div>
+    <div class="lbody">
+      <div class="pname" id="oName"></div>
+      <div class="hero">
+        <div class="big">
+          <div class="ml num" id="oML"></div>
+          <div class="facts">
+            <div><b id="oBox"></b><span id="oBoxL">boxes</span></div>
+            <div><b id="oPens"></b><span>pens</span></div>
+            <div><b id="oUnits"></b><span>units</span></div>
+            <div><b id="oDays"></b><span>days at max dose</span></div>
+          </div>
+        </div>
+        <div class="pics">
+          <div class="cartons" id="oCart"></div>
+          <div class="legend">Red = needed · grey = extra in box</div>
+        </div>
+      </div>
+      <ol class="steps" id="oSteps"></ol>
+      <div id="oWarn"></div>
+      <div class="sigl">PRESCRIPTION SIGNATURE</div>
+      <div class="copyrow"><p id="oLine"></p><button type="button" id="copy">Copy</button></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band formula"><div class="wrap">
+  <details><summary><h2>The formula</h2></summary>
+  <div class="eq">mL = <em>units/day</em> × <em>days</em> ÷ <em>units/mL</em></div>
+  <p class="sub">Then round up to a whole box: pens = mL ÷ mL per pen (round up), boxes = pens ÷ pens per box (round up), and dispense boxes × pens per box × mL per pen. Always start from the <strong>maximum</strong> daily dose. Last, make sure you have at least days ÷ in-use days pens.</p>
+  <div class="tips">
+    <div><b>1 box = 1,500 units = 15 mL</b>U-100: 5 pens × 3 mL × 100 units.</div>
+    <div><b>30 days: 1 box per 50 u/day</b>Boxes = max daily dose ÷ 50, rounded up.</div>
+    <div><b>90 days: 1 box per ~17 u/day</b>Boxes = max daily dose × 90 ÷ 1,500, rounded up.</div>
+    <div><b>Small doses: count the discard day</b>A 300-unit pen lasts 28 days only at ≥ about 11 u/day.</div>
+  </div>
+  </details>
+</div></section>
+
+<section class="band"><div class="wrap two">
+  <details>
+    <summary><h2>Quick reference</h2></summary>
+    <p class="small" style="margin-top:-6px">U-100 pens, 3 mL each, 5 per box. Raw mL → mL to dispense.</p>
+    <table>
+      <thead><tr><th class="n">Max units/day</th><th class="n">30-day raw</th><th class="n">Dispense</th><th class="n">90-day raw</th><th class="n">Dispense</th></tr></thead>
+      <tbody>
+        <tr><td class="n">10</td><td class="n">3</td><td class="n hi">15 mL</td><td class="n">9</td><td class="n hi">15 mL</td></tr>
+        <tr><td class="n">20</td><td class="n">6</td><td class="n hi">15 mL</td><td class="n">18</td><td class="n hi">30 mL</td></tr>
+        <tr><td class="n">30</td><td class="n">9</td><td class="n hi">15 mL</td><td class="n">27</td><td class="n hi">30 mL</td></tr>
+        <tr><td class="n">40</td><td class="n">12</td><td class="n hi">15 mL</td><td class="n">36</td><td class="n hi">45 mL</td></tr>
+        <tr><td class="n">50</td><td class="n">15</td><td class="n hi">15 mL</td><td class="n">45</td><td class="n hi">45 mL</td></tr>
+        <tr><td class="n">60</td><td class="n">18</td><td class="n hi">30 mL</td><td class="n">54</td><td class="n hi">60 mL</td></tr>
+        <tr><td class="n">80</td><td class="n">24</td><td class="n hi">30 mL</td><td class="n">72</td><td class="n hi">75 mL</td></tr>
+        <tr><td class="n">100</td><td class="n">30</td><td class="n hi">30 mL</td><td class="n">90</td><td class="n hi">90 mL</td></tr>
+      </tbody>
+    </table>
+  </details>
+  <details>
+    <summary><h2>Pack facts</h2></summary>
+    <p class="small" style="margin-top:-6px">The values the product menu fills in.</p>
+    <div class="scroll"><table id="packT"></table></div>
+  </details>
+</div></section>
+
+<section class="band" style="background:var(--tint)"><div class="wrap two">
+  <details class="card" id="c7030">
+    <summary><h3>Convert to 70/30 (twice daily)</h3></summary>
+    <p class="small" style="margin:0">Total = (basal + bolus) × (1 − reduction). Split before breakfast and before dinner.</p>
+    <div class="row3">
+      <div><label class="f" for="bBasal">Basal u/day</label><input type="number" id="bBasal" min="0" value="20"></div>
+      <div><label class="f" for="bBolus">Bolus u/day</label><input type="number" id="bBolus" min="0" value="15"></div>
+      <div><label class="f" for="bRed">Reduce %</label><input type="number" id="bRed" min="0" max="50" value="20"></div>
+    </div>
+    <div class="row2">
+      <div><label class="f" for="bSplit">Split</label><select id="bSplit"><option value="0.6667">⅔ AM / ⅓ PM</option><option value="0.5">½ AM / ½ PM</option></select></div>
+      <div><label class="f" for="bProd">Premix</label><select id="bProd"></select></div>
+    </div>
+    <div class="out2">
+      <div><b id="bAM"></b><span>units before breakfast</span></div>
+      <div><b id="bPM"></b><span>units before dinner</span></div>
+      <div><b id="bTot"></b><span>units/day total</span></div>
+    </div>
+    <p class="small" id="bComp"></p>
+    <details class="notes"><summary>Notes</summary><ul class="small">
+      <li>From basal-bolus, reductions of 10–20% are typical. Use 0% from NPH BID or another BID premix.</li>
+      <li>From basal-only (bolus = 0, reduction 0%), split the basal dose ⅔/⅓ or ½/½.</li>
+      <li>NPH-based premixes go in about 30 min before meals. Analog mixes go in within 15 min of the meal.</li>
+    </ul></details>
+    <button type="button" class="ghost" id="bSend">Use in dispense calculator</button>
+  </details>
+
+  <details class="card" id="cAwi">
+    <summary><h3>Switch daily basal → Awiqli (weekly)</h3></summary>
+    <p class="small" style="margin:0">Week 1 = <b>daily basal × 7 × 1.5</b>, one time only. Week 2 = <b>daily basal × 7</b>. Both are rounded to the nearest 10 units. Give the first dose the day after the last daily basal.</p>
+    <div class="row2">
+      <div><label class="f" for="aBasal">Daily <u>basal</u> (units)</label><input type="number" id="aBasal" min="0" value="30"></div>
+      <div><label class="f" for="aPen">Pen</label><select id="aPen"><option value="3">3 mL · 2,100 u</option><option value="1.5">1.5 mL · 1,050 u</option></select></div>
+    </div>
+    <p class="hint">Basal only. Don't multiply the whole TDD (with bolus) by 7.</p>
+    <label class="chk"><input type="checkbox" id="aLoad" checked> One-time +50% week-1 dose (U.S. label)</label>
+    <div class="out2">
+      <div><b id="aW1"></b><span>week 1 (once)</span></div>
+      <div><b id="aW2"></b><span>week 2</span></div>
+      <div><b id="aW3">titrate</b><span>week 3 onward</span></div>
+    </div>
+    <p class="warn" id="aSplit" hidden></p>
+    <p class="small" id="aSupply"></p>
+    <details class="notes"><summary>Notes</summary><ul class="small">
+      <li>Insulin-naive: 70 units once weekly. Doses dial in 10-unit steps, up to 700 per injection.</li>
+      <li>U.S. indication: type 2 diabetes. An opened pen lasts 12 weeks.</li>
+    </ul></details>
+    <button type="button" class="ghost" id="aSend">Use in dispense calculator</button>
+  </details>
+</div></section>
+
+<footer class="band foot"><div class="wrap">
+  <p>Pack sizes, in-use days and per-injection maximums checked November 2026 against: <a href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/761326Orig2s000lbl.pdf">Awiqli U.S. PI</a>, <a href="https://uspl.lilly.com/humalog/humalog.html">Humalog U.S. PI</a>, <a href="https://diabetesed.net/wp-content/uploads/2026/03/Insulin-Storage-Recommendations-4-2026.pdf">DiabetesEd insulin storage chart (2026)</a>, and the <a href="https://www.adces.org/education/danatech/insulin-medicine-delivery/find-compare-delivery-devices/product-detail/novolin-70-30-(human-insulin-isophane-suspension-and-human-insulin-injection)-flexpen">ADCES Novolin 70/30 FlexPen page</a>. Confirm with the current label for unusual products. Levemir was discontinued in the U.S. and isn't listed. Your inputs are saved in this browser only.</p>
+</div></footer>
+</main>
+
+<script>
+{
+const P=[
+['lantus','Lantus SoloStar (glargine U-100)','Basal',100,3,5,28,80],
+['basaglar','Basaglar KwikPen (glargine U-100)','Basal',100,3,5,28,80],
+['semglee','Semglee pen (glargine-yfgn U-100)','Basal',100,3,5,28,80],
+['rezvoglar','Rezvoglar KwikPen (glargine-aglr U-100)','Basal',100,3,5,28,80],
+['toujeo','Toujeo SoloStar (glargine U-300)','Basal',300,1.5,3,56,80],
+['toujeomax','Toujeo Max SoloStar (glargine U-300)','Basal',300,3,2,56,160],
+['tresiba','Tresiba FlexTouch U-100 (degludec)','Basal',100,3,5,56,80],
+['tresiba200','Tresiba FlexTouch U-200 (degludec)','Basal',200,3,3,56,160],
+['humn','Humulin N KwikPen (NPH)','Basal',100,3,5,14,60],
+['novn','Novolin N FlexPen (NPH)','Basal',100,3,5,28,60],
+['awiqli3','Awiqli FlexTouch 3 mL (icodec U-700)','Weekly basal',700,3,1,84,700,1],
+['awiqli15','Awiqli FlexTouch 1.5 mL (icodec U-700)','Weekly basal',700,1.5,1,84,700,1],
+['humalog','Humalog KwikPen U-100 (lispro)','Bolus',100,3,5,28,60],
+['humjr','Humalog Junior KwikPen (lispro, ½-unit)','Bolus',100,3,5,28,30],
+['lisprogen','Insulin lispro KwikPen (unbranded)','Bolus',100,3,5,28,60],
+['admelog','Admelog SoloStar (lispro)','Bolus',100,3,5,28,80],
+['lyumjev','Lyumjev KwikPen U-100 (lispro-aabc)','Bolus',100,3,5,28,60],
+['novolog','NovoLog FlexPen (aspart)','Bolus',100,3,5,28,60],
+['aspartgen','Insulin aspart FlexPen (unbranded)','Bolus',100,3,5,28,60],
+['fiasp','Fiasp FlexTouch (aspart)','Bolus',100,3,5,28,80],
+['apidra','Apidra SoloStar (glulisine)','Bolus',100,3,5,28,80],
+['humalog200','Humalog KwikPen U-200 (lispro)','Bolus',200,3,2,28,60],
+['lyumjev200','Lyumjev KwikPen U-200 (lispro-aabc)','Bolus',200,3,2,28,60],
+['u500','Humulin R U-500 KwikPen','Concentrated',500,3,2,28,300],
+['nov7030','Novolin 70/30 FlexPen','Premix',100,3,5,28,60],
+['hum7030','Humulin 70/30 KwikPen','Premix',100,3,5,10,60],
+['nlmix','NovoLog Mix 70/30 FlexPen','Premix',100,3,5,14,60],
+['hm75','Humalog Mix 75/25 KwikPen','Premix',100,3,5,10,60],
+['hm50','Humalog Mix 50/50 KwikPen','Premix',100,3,5,10,60],
+['custom','Custom / other pen','Other',100,3,5,28,80]
+].map(a=>({id:a[0],name:a[1],grp:a[2],conc:a[3],ml:a[4],box:a[5],inuse:a[6],maxinj:a[7],weekly:!!a[8]}));
+const $=id=>document.getElementById(id);
+const num=id=>{const v=parseFloat($(id).value);return isFinite(v)?v:0};
+const fmt=(n,d=0)=>Number(n).toLocaleString('en-US',{maximumFractionDigits:d});
+const KEY='insulinDispenseCalc.v1';
+const FIELDS=['prod','conc','ml','box','inuse','maxinj','perinj','nday','maxd'];
+
+const groups=[...new Set(P.map(p=>p.grp))];
+$('prod').innerHTML=groups.map(g=>`<optgroup label="${g}">`+P.filter(p=>p.grp===g).map(p=>`<option value="${p.id}">${p.name}</option>`).join('')+'</optgroup>').join('');
+$('bProd').innerHTML=P.filter(p=>p.grp==='Premix').map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+
+$('packT').innerHTML='<thead><tr><th>Pen</th><th class="n">U/mL</th><th class="n">U/pen</th><th class="n">Pens/box</th><th class="n">U/box</th><th class="n">In-use days</th><th class="n">Max/inj</th></tr></thead><tbody>'+
+  P.filter(p=>p.id!=='custom').map(p=>`<tr><td>${p.name}</td><td class="n">${p.conc}</td><td class="n">${fmt(p.conc*p.ml)}</td><td class="n">${p.box}</td><td class="n">${fmt(p.conc*p.ml*p.box)}</td><td class="n">${p.inuse}</td><td class="n">${p.maxinj}</td></tr>`).join('')+'</tbody>';
+
+const cur=()=>P.find(p=>p.id===$('prod').value)||P[0];
+const days=()=>{const r=document.querySelector('input[name=days]:checked');return r?Number(r.value):90};
+function setPack(p){$('conc').value=p.conc;$('ml').value=p.ml;$('box').value=p.box;$('inuse').value=p.inuse;$('maxinj').value=p.maxinj}
+function weeklyUI(){
+  const wk=cur().weekly;
+  $('ndayW').hidden=wk;
+  $('perinjL').textContent=wk?'Weekly dose (units)':'Units/injection';
+  $('maxdL').textContent=wk?'Max weekly dose (units, optional)':'Max daily dose (units, optional)';
+  $('maxdH').textContent=wk?'When filled in, this replaces the weekly dose.':'When filled in, this replaces units × injections.';
+}
+
+function calc(){
+  const p=cur(),wk=p.weekly,D=days();
+  const conc=num('conc')||100,ml=num('ml')||3,box=Math.max(1,Math.round(num('box'))||1),inuse=num('inuse')||28,maxinj=num('maxinj');
+  const perInj=num('perinj'),nday=Math.max(1,num('nday')||1),maxD=num('maxd');
+  let weekly=0,daily;
+  if(wk){weekly=maxD>0?maxD:perInj;daily=weekly/7}
+  else daily=maxD>0?maxD:perInj*nday;
+  const units=daily*D;
+  const rawML=units/conc,penU=conc*ml;
+  const pensU=units>0?Math.ceil(units/penU-1e-9):0;
+  const pensT=units>0?Math.ceil(D/inuse-1e-9):0;
+  const pens=Math.max(pensU,pensT);
+  const boxes=Math.ceil(pens/box);
+  const dispPens=boxes*box,dispML=dispPens*ml,dispU=dispPens*penU;
+  const daysMax=daily>0?Math.floor(dispU/daily):0;
+
+  $('packSum').textContent=`${fmt(conc)} u/mL · ${ml} mL · ${box}/box · ${inuse} d · max ${fmt(maxinj)}`;
+  $('barML').textContent=fmt(dispML,1)+' mL';
+  $('barSub').textContent=`${boxes} box${boxes===1?'':'es'} · ${dispPens} pens · ${fmt(dispU)} u`;
+  $('oName').textContent=p.id==='custom'?'Custom pen':p.name;
+  $('oML').innerHTML=fmt(dispML,1)+'<small>mL</small>';
+  $('oBox').textContent=fmt(boxes);$('oBoxL').textContent=boxes===1?'box':'boxes';
+  $('oPens').textContent=fmt(dispPens);$('oUnits').textContent=fmt(dispU);
+  $('oDays').textContent=daily>0?fmt(daysMax):'—';
+
+  const shown=Math.min(boxes,10);let h='';
+  for(let b=0;b<shown;b++){h+='<div class="carton">';for(let i=0;i<box;i++){h+=`<div class="pen${b*box+i<pens?'':' off'}"></div>`}h+='</div>'}
+  if(boxes>shown)h+=`<div class="more">+${boxes-shown} more</div>`;
+  $('oCart').innerHTML=h;
+
+  const s=[];
+  if(wk)s.push(`<b>${fmt(weekly)} u/week</b> ÷ 7 = <b>${fmt(daily,2)} u/day</b>`);
+  s.push(`<b>${fmt(daily,2)} u/day</b> × <b>${D} days</b> = <b>${fmt(units)} units</b>`);
+  s.push(`${fmt(units)} units ÷ ${fmt(conc)} u/mL = <b>${fmt(rawML,2)} mL</b>`);
+  s.push(`${fmt(rawML,2)} mL ÷ ${ml} mL/pen = ${fmt(rawML/ml,2)} → <b>${pensU} pen${pensU===1?'':'s'}</b>`+(pensT>pensU?`; in-use limit (${D} ÷ ${inuse} days) needs <b>${pensT}</b>`:''));
+  s.push(`${pens} pens ÷ ${box}/box → <b>${boxes} box${boxes===1?'':'es'}</b> × ${box} × ${ml} mL = <b>${fmt(dispML,1)} mL</b>`);
+  $('oSteps').innerHTML=s.map(x=>`<li>${x}</li>`).join('');
+
+  const w=[];
+  const doseInj=wk?weekly:(maxD>0&&perInj===0?maxD/nday:perInj);
+  if(maxinj&&doseInj>maxinj)w.push(`A ${fmt(doseInj)}-unit dose is more than this pen's ${maxinj}-unit max per injection. Split the dose into two injections.`);
+  if(pensT>pensU)w.push(`The pen count comes from the ${inuse}-day discard limit, not from units. At ${fmt(daily,1)} u/day, a pen isn't used up before it has to be thrown out.`);
+  if(!wk&&maxD>0&&perInj*nday>maxD)w.push(`The dose per injection × injections/day (${fmt(perInj*nday)}) is more than the max daily dose you entered (${fmt(maxD)}).`);
+  if(units<=0)w.push('Enter a dose to calculate.');
+  $('oWarn').innerHTML=w.map(x=>`<p class="warn">${x}</p>`).join('');
+
+  $('oLine').textContent=units>0?`${p.id==='custom'?'Insulin pen':p.name}: dispense ${fmt(dispML,1)} mL (${boxes} box${boxes===1?'':'es'} of ${box} × ${ml} mL pens; ${fmt(dispU)} units). ${D}-day supply at max ${wk?fmt(weekly)+' units/week':fmt(daily,1)+' units/day'}.`:'';
+  save();
+}
+
+function save(){try{const o={days:days()};FIELDS.forEach(k=>o[k]=$(k).value);localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+function restore(){
+  let o=null;try{o=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+  if(o&&P.some(p=>p.id===o.prod)){FIELDS.forEach(k=>{if(o[k]!=null)$(k).value=o[k]});
+    const r=document.querySelector(`input[name=days][value="${o.days}"]`);if(r)r.checked=true}
+  else{$('prod').value='humalog';setPack(cur());$('perinj').value=5;$('nday').value=3;$('maxd').value=30}
+}
+
+$('prod').addEventListener('change',()=>{setPack(cur());weeklyUI()});
+$('f').addEventListener('input',calc);
+$('f').addEventListener('change',calc);
+$('f').addEventListener('submit',e=>e.preventDefault());
+$('copy').addEventListener('click',()=>{
+  const t=$('oLine').textContent,b=$('copy');
+  const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1400)};
+  try{navigator.clipboard.writeText(t).then(done,()=>{selectLine();b.textContent='Selected'})}catch(e){selectLine();b.textContent='Selected'}
+});
+function selectLine(){const r=document.createRange();r.selectNodeContents($('oLine'));const s=getSelection();s.removeAllRanges();s.addRange(r)}
+function toCalc(id,perinj,nday,maxd){
+  $('prod').value=id;setPack(cur());weeklyUI();
+  $('perinj').value=perinj;$('nday').value=nday;$('maxd').value=maxd;
+  calc();$('calc').scrollIntoView({behavior:'smooth'});
+}
+
+/* 70/30 */
+function c7030(){
+  const basal=num('bBasal'),bolus=num('bBolus'),red=Math.min(90,Math.max(0,num('bRed'))),f=parseFloat($('bSplit').value);
+  const tot=Math.round((basal+bolus)*(1-red/100));
+  const am=Math.round(tot*f),pm=tot-am;
+  $('bAM').textContent=fmt(am);$('bPM').textContent=fmt(pm);$('bTot').textContent=fmt(tot);
+  const id=$('bProd').value,ratio=id==='hm75'?0.75:id==='hm50'?0.5:0.7,pct=Math.round(ratio*100);
+  const part=d=>`${fmt(d*ratio,1)} intermediate + ${fmt(d*(1-ratio),1)} rapid/regular`;
+  $('bComp').textContent=`Components at ${pct}/${100-pct}: AM ${part(am)}; PM ${part(pm)}.`;
+  return {am,pm,tot,id};
+}
+['bBasal','bBolus','bRed','bSplit','bProd'].forEach(k=>{$(k).addEventListener('input',c7030);$(k).addEventListener('change',c7030)});
+$('bSend').addEventListener('click',()=>{const r=c7030();toCalc(r.id,Math.max(r.am,r.pm),2,r.tot)});
+
+/* Awiqli */
+const r10=x=>Math.round(x/10)*10;
+function cAwi(){
+  const b=num('aBasal'),load=$('aLoad').checked,pen=parseFloat($('aPen').value),penU=700*pen;
+  const w2=r10(b*7),w1=load?r10(b*7*1.5):w2;
+  $('aW1').textContent=fmt(w1);$('aW2').textContent=fmt(w2);
+  const big=[w1,w2].filter(d=>d>700);
+  $('aSplit').hidden=!big.length;
+  $('aSplit').textContent=big.length?`Doses over 700 units need two injections, e.g., ${fmt(big[0])} = 700 + ${fmt(big[0]-700)}.`:'';
+  const sup=D=>{const n=Math.ceil(D/7),u=w1+(n-1)*w2,pens=Math.max(Math.ceil(u/penU-1e-9),Math.ceil(D/84-1e-9));return `${D} days: ${n} doses ≈ ${fmt(u)} units → ${pens} pen${pens===1?'':'s'} (${fmt(pens*pen,1)} mL)`};
+  $('aSupply').textContent=b>0?`First fill with the ${pen} mL pen. ${sup(30)}. ${sup(90)}.`:'';
+  return {w1,w2,load,pen};
+}
+['aBasal','aPen','aLoad'].forEach(k=>{$(k).addEventListener('input',cAwi);$(k).addEventListener('change',cAwi)});
+$('aSend').addEventListener('click',()=>{const r=cAwi();toCalc(r.pen===3?'awiqli3':'awiqli15',r.w2,1,'')});
+
+/* mobile: number keypad, pinned result bar */
+document.querySelectorAll('input[type=number]').forEach(i=>i.inputMode='decimal');
+$('bar').addEventListener('click',()=>$('lbl').scrollIntoView({behavior:'smooth',block:'start'}));
+let calcVis=true,lblVis=false;
+const barIO=('IntersectionObserver' in window)?new IntersectionObserver(es=>{
+  es.forEach(e=>{if(e.target.id==='calc')calcVis=e.isIntersecting;else lblVis=e.isIntersecting&&e.intersectionRect.height>140});
+  $('bar').classList.toggle('hide',!calcVis||lblVis);
+},{threshold:[0,.05,.1,.2,.3,.5]}):null;
+if(barIO){barIO.observe($('calc'));barIO.observe($('lbl'))}
+
+restore();weeklyUI();calc();c7030();cAwi();
+}
+</script>
+</body>
+</html>
